@@ -18,9 +18,17 @@ ripples too.
 The showcase above was recorded with version 0.5.0, before the ripple, the riding icons and the attention
 swell were added.
 
+## Get the whole look in one step
+
+The **[NotchDock pack](pack/README.md)** is one file that Windhawk 2.0 beta imports
+(**Settings > Backup & restore > Import...**). It installs and switches on Windows 11 Taskbar Styler with
+the full NotchDock theme and its app glyphs, this mod, and the animated Start Orb, with the settings they
+are meant to run with. On Windhawk 1.x, follow the manual steps further down.
+
 ## Status
 
-- **Not in the Windhawk catalog yet.** For now it is installed from the source in this repository.
+- **Not in the Windhawk catalog yet.** For now it is installed with the pack above or from the source in
+  this repository.
 - **The NotchDock theme is ready to use from this repository**: see [`theme/`](theme/README.md). Its notch
   images are hosted here, so it draws correctly now. It is also awaiting review in the
   [Windows 11 Taskbar Styling Guide](https://github.com/ramensoftware/windows-11-taskbar-styling-guide/pull/729);
@@ -91,4 +99,5 @@ Copyright 2026 [frozt](https://github.com/frozt-src). The code is licensed under
 [Apache License 2.0](LICENSE). If you distribute this mod or a modified version, keep its copyright and
 attribution notices, including those in [NOTICE](NOTICE), and mark the files you changed.
 
-The showcase video and GIF in `media/` are not covered by that license; all rights reserved.
+The showcase video and GIF in `media/` and the app glyphs in `pack/Glyphs/` are not covered by that
+license; all rights reserved. App names and logos belong to their owners.
