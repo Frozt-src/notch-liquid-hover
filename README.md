@@ -21,19 +21,26 @@ swell were added.
 ## Status
 
 - **Not in the Windhawk catalog yet.** For now it is installed from the source in this repository.
-- **The NotchDock theme is awaiting review** in the
-  [Windows 11 Taskbar Styling Guide](https://github.com/ramensoftware/windows-11-taskbar-styling-guide/pull/729).
-  Its notch images load from that repository, so the theme will not draw correctly until it is merged.
+- **The NotchDock theme is ready to use from this repository**: see [`theme/`](theme/README.md). Its notch
+  images are hosted here, so it draws correctly now. It is also awaiting review in the
+  [Windows 11 Taskbar Styling Guide](https://github.com/ramensoftware/windows-11-taskbar-styling-guide/pull/729);
+  the copy here does not depend on that.
 
 ## Requirements
 
 - [Windhawk](https://windhawk.net/)
-- [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler) with the NotchDock theme
-  applied. Without the theme this mod does nothing: it checks for the NotchDock notch shape and stays idle
-  on any other taskbar, so it is safe to leave enabled.
+- [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler) with the
+  [NotchDock theme](theme/README.md) applied. Without the theme this mod does nothing: it checks for the
+  NotchDock notch shape and stays idle on any other taskbar, so it is safe to leave enabled.
 - A taskbar at the bottom of the screen.
 - Optional: [Taskbar Dock Animation](https://windhawk.net/mods/taskbar-dock-animation) for icon
   magnification; the two work together.
+
+## Install the theme
+
+1. In Windhawk, install [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler).
+2. Open its settings, switch to textual mode, and paste the theme YAML from
+   [`theme/README.md`](theme/README.md#manual-installation). Save.
 
 ## Install from source
 
