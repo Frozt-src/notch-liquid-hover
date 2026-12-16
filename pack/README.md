@@ -18,8 +18,8 @@ Windhawk installs and switches on three mods:
 
 | Mod | What it does |
 |---|---|
-| Windows 11 Taskbar Styler | Draws the two notches, the dots and the app glyphs (the NotchDock theme, as settings) |
-| Notch Liquid Hover | Makes the notch's top edge swell, ripple and carry the icons |
+| Windows 11 Taskbar Styler | Draws the two notches, the dots, the app glyphs and the black window previews (the NotchDock theme, as settings) |
+| Notch Liquid Hover | Makes the notch a liquid: it swells and ripples, carries the icons, and window previews grow out of it and sink back in |
 | Start Orb | Puts the animated orb on the Start button |
 
 ## Good to know

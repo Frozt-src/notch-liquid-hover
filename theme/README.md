@@ -7,13 +7,16 @@
 A black, Apple-style notch for the Windows 11 taskbar. The app icons sit in a centred notch whose
 ends run down to the screen edge in a smooth S-curve, and the clock and system icons get a matching
 notch of their own near the right edge. App buttons have no plates: a small dot under each running
-app shows its state (dim for running, bright for the app in front, orange for attention).
+app shows its state (dim for running, bright for the app in front, orange for attention). Window
+previews and taskbar tooltips are made of the same black: no border, no plate, the title alone, and the
+same small dot under the preview you point at.
 
 ## For the best experience
 
 **Install [Notch Liquid Hover](https://github.com/Frozt-src/notch-liquid-hover) alongside this theme.**
 It makes the notch's top edge swell up under the hovered icon like a liquid surface and follow the
-pointer, on both notches. The theme works without it; with it, the notches come alive.
+pointer, on both notches, and window previews grow out of the bar as a drop and sink back into it. The
+theme works without it; with it, the notches come alive.
 
 Also recommended: [Taskbar Dock Animation](https://windhawk.net/mods/taskbar-dock-animation) for icon
 magnification on hover.
@@ -24,6 +27,8 @@ magnification on hover.
   Windows' own layout in place; a top taskbar is not supported.
 - Sizes follow the taskbar's height, so both the small and the default Windows taskbar sizes work.
 - The Widgets button and the date line are hidden; only the time is shown.
+- Two style constants shape the window previews: `PreviewGap` (default 4, the space to the bar) and
+  `PreviewRadius` (default 12, their corners).
 - Tested on Windows 11 build 26300, including the newer layout in which Windows places the system
   tray inside the taskbar's button row.
 - The notch colour is set by the `DockFill` constant, but the notch's curved ends are images drawn
@@ -55,6 +60,8 @@ styleConstants:
   - TrayGap=0
   - HoverFade=0:0:0.15
   - AttentionPlate=Transparent
+  - PreviewGap=4
+  - PreviewRadius=12
   - Headroom=0
   - NativeTraySpacing=6
   - MinimumNotchGap=12
@@ -219,6 +226,66 @@ controlStyles:
       - Fill=#8E8E93
       - Fill@ActiveRunningIndicator=#F5F5F7
       - Fill@RequestingAttentionRunningIndicator=#FF9F0A
+  - target: Taskbar.FlyoutFrame > Canvas#HoverFlyoutCanvas > Grid#HoverFlyoutGrid
+    styles:
+      - Padding=0,0,0,$PreviewGap
+  - target: Border#HoverFlyoutBackground
+    styles:
+      - BorderThickness=0
+      - CornerRadius=$PreviewRadius
+      - Shadow:=
+  - target: Taskbar.TaskbarBackground#HoverFlyoutBackgroundControl > Grid > Rectangle#BackgroundFill
+    styles:
+      - Fill=$DockFill
+      - RadiusX=$PreviewRadius
+      - RadiusY=$PreviewRadius
+  - target: Taskbar.TaskbarBackground#HoverFlyoutBackgroundControl > Grid > Rectangle#BackgroundStroke
+    styles:
+      - Visibility=Collapsed
+  - target: Taskbar.TaskItemThumbnailView > Grid > Microsoft.UI.Xaml.Controls.ItemsRepeater#IconsRepeater
+    styles:
+      - Visibility=Collapsed
+  - target: Taskbar.TaskItemThumbnailView > Grid@CommonStates > TextBlock#DisplayNameTextBlock
+    styles:
+      - Margin=10,0,0,0
+      - FontSize=12
+      - Foreground=#8E8E93
+      - Foreground@PointerOver=#F5F5F7
+      - Foreground@Pressed=#F5F5F7
+  - target: Taskbar.TaskItemThumbnailView > Grid
+    styles:
+      - Background=Transparent
+  - target: Taskbar.TaskItemThumbnailView > Grid@CommonStates > Border#BackgroundBorder
+    styles:
+      - Background=Transparent
+      - Background@PointerOver=#F5F5F7
+      - Background@Pressed=#F5F5F7
+      - Width=4
+      - Height=4
+      - CornerRadius=2
+      - HorizontalAlignment=Center
+      - VerticalAlignment=Bottom
+      - Margin=0,0,0,4
+  - target: Taskbar.TaskItemThumbnailView > Grid > Button#CloseButton > ContentPresenter@CommonStates
+    styles:
+      - Background=Transparent
+      - Background@PointerOver=Transparent
+      - Background@Pressed=Transparent
+      - BorderBrush=Transparent
+      - BorderBrush@PointerOver=Transparent
+      - BorderBrush@Pressed=Transparent
+      - Foreground=#8E8E93
+      - Foreground@PointerOver=#F5F5F7
+      - Foreground@Pressed=#F5F5F7
+  - target: Taskbar.TaskItemThumbnailView > Grid > Button#ThumbnailVisualHost
+    styles:
+      - Margin=8,0,8,12
+  - target: ToolTip
+    styles:
+      - Background=$DockFill
+      - Foreground=#F5F5F7
+      - BorderThickness=0
+      - CornerRadius=8
   - target: Taskbar.AugmentedEntryPointButton#AugmentedEntryPointButton
     styles:
       - Visibility=Collapsed

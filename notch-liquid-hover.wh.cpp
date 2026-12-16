@@ -1,14 +1,14 @@
 // ==WindhawkMod==
 // @id              notch-liquid-hover
 // @name            Notch Liquid Hover
-// @description     Pulls a soft bulge of the NotchDock's body up under the pointer, like a liquid surface
-// @version         0.7.0
+// @description     Turns the NotchDock into a liquid: it swells under the pointer, and window previews grow out of it
+// @version         0.8.0
 // @author          frozt
 // @github          https://github.com/Frozt-src
 // @license         Apache-2.0
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lgdi32
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lgdi32 -ldwmapi
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -23,6 +23,10 @@ springs back and sends a ripple running out along the notch; sweep the pointer f
 leans into the motion. When an app asks for attention, the surface breathes over its icon and then
 settles into a low swell until you look. The notch around the clock and system icons rises and
 ripples too.
+
+Window previews are part of the same liquid. A preview swells out of the bar as a drop, stretches up
+into its shape and stays joined to the bar by soft feet; move to another icon and it stretches across;
+leave, and it sinks back in and sends out a ripple.
 
 **For the best experience, install this mod alongside the NotchDock theme for
 [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler).** The theme
@@ -52,6 +56,7 @@ while the bulge is up, and the mouse does not see it: clicks land on the window 
 - **Liquid motion**: the dip and ripple on a click, and the lean on a fast sweep (on by default).
 - **Attention swell**: the swell over an app that asks for attention (on by default).
 - **Icons ride the surface**: dock icons rise and fall with the surface under them (on by default).
+- **Liquid window previews**: previews grow out of the bar and sink back into it (on by default).
 - **Colour**: the notch's colour as `#RRGGBB` (default `#000000`, NotchDock's black). If you change
   the theme's notch colour, set the same colour here.
 
@@ -69,8 +74,14 @@ while the bulge is up, and the mouse does not see it: clicks land on the window 
 It hooks `TaskbarFrame::OnPointerMoved` in Taskbar.View.dll, as Taskbar Dock Animation does, only to
 learn that the pointer has arrived and where the taskbar is. From then on a per-frame callback
 follows the real cursor, because pointer events stop once a window preview opens. Each bulge is one
-XAML `Polygon` redrawn every frame, plus the click-through overlay window described above. Everything
-the mod adds is removed when it is disabled or unloaded.
+XAML `Polygon` redrawn every frame, plus the click-through overlay window described above.
+
+For window previews it also hooks four functions of `FlyoutFrame`, the element Windows shows them in, to
+learn when one comes, goes and where it is. Windows still shows and moves the preview itself. The mod
+hides the preview's own background, fades its content, and draws the black body in a second
+click-through overlay underneath, melted together with the notch. If those functions are not found, the
+previews stay as Windows draws them. Everything the mod adds or hides is put back when it is disabled or
+unloaded.
 
 ## License
 
@@ -106,6 +117,9 @@ modified version, keep its copyright and attribution notices and mark the files 
 - ride: true
   $name: Icons ride the surface
   $description: Dock icons rise and fall with the surface under them
+- preview: true
+  $name: Liquid window previews
+  $description: Window previews swell out of the bar, stretch from icon to icon and sink back into it
 - color: "#000000"
   $name: Colour
   $description: The notch's colour as #RRGGBB. It must match the theme's notch, or the bulge shows as a patch
@@ -158,6 +172,8 @@ modified version, keep its copyright and attribution notices and mark the files 
 
 #include <windows.h>
 
+#include <dwmapi.h>
+
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Foundation.h>
@@ -198,6 +214,7 @@ struct Settings {
     std::atomic<bool> motion{true};          // the dip and ripple on a click, the lean on a fast sweep
     std::atomic<bool> attention{true};       // the swell over an app that asks for attention
     std::atomic<bool> ride{true};            // dock icons rise and fall with the surface
+    std::atomic<bool> preview{true};         // window previews grow out of the bar as part of the liquid
     std::atomic<uint32_t> colour{0xFF000000u};   // 0xAARRGGBB, always opaque
 };
 Settings g_settings;
@@ -238,6 +255,8 @@ constexpr double kSwellMatch = 12.0;     // px; a button that moved less than th
 constexpr double kRideShare = 0.9;       // of the surface's rise under an icon that the icon rises
 constexpr double kScanInterval = 0.25;   // s between looks at the buttons while animating
 constexpr UINT kAttentionPollMs = 400;   // ms between looks while idle
+constexpr int kRestAfter = 12;           // frames in which nothing changed, after which the mod stops drawing
+constexpr UINT kRestPollMs = 15;         // ms between looks at the pointer while it rests
 
 // The notch's slope as the NotchDock theme's images draw it (a quintic Bezier, 2.5 times the notch's
 // height wide). kDockInsetRatio is the theme's body margin (dockH*0.3125): the dock's flat top starts
@@ -345,6 +364,7 @@ struct Surface {
     // The inputs of the outline as last drawn. When a frame's are the same, nothing is redrawn.
     std::array<double, 13> drawn{};
     bool changed = false;      // the overlay must redraw this surface's part
+    bool still = true;         // the last frame had nothing to redraw
 };
 Surface g_dock{kDockBulgeName, kDockBulgeWidth};
 Surface g_tray{kTrayBulgeName, kTrayBulgeWidth};
@@ -556,6 +576,7 @@ bool Advance(Surface& surface, Shapes::Polygon const& outline, bool over, double
         if (outline.Points().Size() > 0) {
             outline.Points().Clear();
         }
+        surface.still = true;
         return false;
     }
     const bool moving = !hoverFlat || !surface.ripples.empty() || swellsMoving;
@@ -573,7 +594,8 @@ bool Advance(Surface& surface, Shapes::Polygon const& outline, bool over, double
                                         box.width, box.height, box.clip, static_cast<double>(colour), swellKey,
                                         static_cast<double>(surface.ripples.size()), 1.0};
     // Ripples and breathing swells change every frame without changing these inputs.
-    if (surface.ripples.empty() && !swellsMoving && inputs == surface.drawn) {
+    surface.still = surface.ripples.empty() && !swellsMoving && inputs == surface.drawn;
+    if (surface.still) {
         return moving;                               // resting: nothing to redraw
     }
     if (colour != surface.fill) {
@@ -614,6 +636,309 @@ void Flatten(Surface& surface) {
     surface.ripples.clear();
     surface.swells.clear();
     surface.drawn = {};
+}
+
+// ---------------------------------------------------------------------------------------------
+// The window preview's liquid body
+// ---------------------------------------------------------------------------------------------
+
+// The black body behind a window preview, drawn as one liquid with the notch: it swells out of the bar
+// under the hovered icon, stretches up on a neck, settles into the preview's shape with its feet flowing
+// into the bar, stretches sideways when the preview moves to another icon, and sinks back at the end.
+// Windows keeps moving the preview's content (title and picture); this follows it. This section is
+// plain arithmetic with no Windows types, so tests/goo_logic_test.cpp can run and draw it on its own.
+//
+// Layout px throughout. x runs along the taskbar window from its left edge; y runs down from the
+// notch's flat top, so everything above the bar has a negative y.
+
+constexpr double kBodyRadius = 12.0;        // the corners of a settled body
+constexpr double kBodySeedHalf = 30.0;      // half the width a body is born with, and shrinks to
+constexpr double kBodySeedTop = -2.0;       // and the height it is born at
+constexpr double kBodySinkTop = 10.0;       // a leaving body is pulled to this far under the surface
+constexpr double kBodyRiseHz = 3.7;         // the top edge on the way up
+constexpr double kBodyRiseDamping = 0.66;   // overshoots by about 6%
+constexpr double kBodyLeadHz = 4.6;         // a side moving outward
+constexpr double kBodyTrailHz = 2.6;        // a side moving inward: it lags, so a moving body stretches
+constexpr double kBodySideDamping = 0.70;
+constexpr double kBodySinkHz = 3.3;
+constexpr double kBodySinkDamping = 0.85;
+constexpr double kBodySideSlack = 3.0;      // the sides may cut this far into the preview's 8 px margin
+constexpr double kBodyTopSlack = 5.0;       // and the top edge into the space above its title
+constexpr double kBodySquash = 0.10;        // a body stretched sideways by s px is s times this lower
+constexpr double kHangRise = 12.0;          // px a hanging preview may still have to rise when its content shows
+constexpr double kContentWait = 0.6;        // s after which content shows whether or not the body covers it
+constexpr double kContentFadeIn = 0.045;    // s, time constants of the content's opacity
+constexpr double kContentFadeOut = 0.026;
+constexpr double kGooRest = 28.0;           // px over which two shapes melt together, at rest
+constexpr double kGooMove = 40.0;           // and while the body is growing or sinking
+constexpr double kNeckLift = 24.0;          // px a half-grown body stands clear of the bar, on its neck
+constexpr double kNeckNarrow = 0.34;        // the neck's share of the body's width, at its thinnest
+constexpr double kStretchFull = 50.0;       // px of stretch at which a moving body is at its softest:
+constexpr double kStretchRound = 12.0;      // its corners this much rounder, its feet as wide as a drop's
+constexpr double kBodyStep = 0.004;         // s; longest single step of the springs
+constexpr double kMaxGap = 40.0;            // px between a preview's bottom edge and the bar, at most
+constexpr double kBarOverlap = 3.0;         // px the goo reaches into the bar everywhere, hiding the join
+
+// The preview as Windows has it this frame.
+struct Card {
+    bool shown = false;                     // there is one; if not, nothing below means anything
+    bool open = false;                      // and it is not on its way out
+    double left = 0.0;                      // where it is now
+    double right = 0.0;
+    double top = 0.0;
+    double goalLeft = 0.0;                  // where it is going
+    double goalRight = 0.0;
+    double goalTop = 0.0;
+    double gap = 0.0;                       // between its bottom edge and the bar, once it has arrived
+    bool hangs = false;                     // it reaches out over one of the notch's slopes
+};
+
+struct Body {
+    bool alive = false;
+    double left = 0.0;
+    double right = 0.0;
+    double top = 0.0;
+    double leftSpeed = 0.0;
+    double rightSpeed = 0.0;
+    double topSpeed = 0.0;
+    double full = 1.0;                      // the height it is growing to, or grew to
+    double gap = 0.0;
+    double stretch = 0.0;                   // px wider than the preview it is moving to
+    double content = 0.0;                   // opacity for the preview's content, 0..1
+    double hiding = 0.0;                    // s the content has been kept hidden while the preview is open
+    bool settled = false;                   // nothing moved in the last frame
+};
+
+double Smooth(double t) {
+    const double u = std::clamp(t, 0.0, 1.0);
+    return u * u * (3.0 - 2.0 * u);
+}
+
+void SpringTo(double& value, double& speed, double goal, double hz, double damping, double dt) {
+    const double omega = 2.0 * kPi * hz;
+    speed += (omega * omega * (goal - value) - 2.0 * damping * omega * speed) * dt;
+    value += speed * dt;
+}
+
+// One frame of the body. `seed` is where the hovered icon is: a new body is born there. Returns true
+// in the frame in which a leaving body has gone back into the bar.
+bool AdvanceBody(Body& body, Card const& card, double seed, double dt) {
+    if (card.open && !body.alive) {
+        body = Body{};
+        body.alive = true;
+        body.left = seed - kBodySeedHalf;
+        body.right = seed + kBodySeedHalf;
+        body.top = kBodySeedTop;
+    }
+    if (!body.alive) {
+        return false;
+    }
+    const Body before = body;
+    double goalLeft = card.goalLeft;
+    double goalRight = card.goalRight;
+    double goalTop = card.goalTop;
+    if (card.open) {
+        body.full = std::max(1.0, -card.goalTop);
+        body.gap = card.gap;
+    } else {
+        const double middle = (body.left + body.right) / 2;
+        goalLeft = middle - kBodySeedHalf;
+        goalRight = middle + kBodySeedHalf;
+        goalTop = kBodySinkTop;
+    }
+
+    // Content is only shown while the body covers it, so the body may take any shape while it grows.
+    const bool covered = body.left <= card.left + kBodySideSlack && body.right >= card.right - kBodySideSlack &&
+                         body.top <= card.top + kBodyTopSlack &&
+                         // Windows slides the content up from behind the bar. Beside the bar nothing hides its
+                         // lower edge, so there it waits until it is above the body's underside.
+                         !(card.hangs && card.top > card.goalTop + kHangRise);
+    if (!card.shown) {
+        body.content = 0.0;                 // a click hides the preview at once: nothing is left to cover
+    }
+    body.hiding = card.open && body.content < 0.5 ? body.hiding + dt : 0.0;
+    const double contentGoal = card.open && (covered || body.content > 0.5 || body.hiding > kContentWait) ? 1.0 : 0.0;
+    body.content += (contentGoal - body.content) *
+                    (1.0 - std::exp(-dt / (contentGoal > 0 ? kContentFadeIn : kContentFadeOut)));
+    if (std::abs(contentGoal - body.content) < 0.01) {
+        body.content = contentGoal;
+    }
+
+    const int steps = std::max(1, static_cast<int>(std::ceil(dt / kBodyStep)));
+    const double h = dt / steps;
+    for (int i = 0; i < steps; ++i) {
+        if (card.open) {
+            const double stretch = std::max(0.0, (body.right - body.left) - (goalRight - goalLeft));
+            SpringTo(body.left, body.leftSpeed, goalLeft, goalLeft < body.left ? kBodyLeadHz : kBodyTrailHz, kBodySideDamping, h);
+            SpringTo(body.right, body.rightSpeed, goalRight, goalRight > body.right ? kBodyLeadHz : kBodyTrailHz, kBodySideDamping, h);
+            SpringTo(body.top, body.topSpeed, goalTop + std::min(kBodyTopSlack, kBodySquash * stretch), kBodyRiseHz, kBodyRiseDamping, h);
+        } else {
+            SpringTo(body.left, body.leftSpeed, goalLeft, kBodySinkHz, kBodySinkDamping, h);
+            SpringTo(body.right, body.rightSpeed, goalRight, kBodySinkHz, kBodySinkDamping, h);
+            SpringTo(body.top, body.topSpeed, goalTop, kBodySinkHz, kBodySinkDamping, h);
+        }
+    }
+
+    body.stretch = card.open ? std::max(0.0, (body.right - body.left) - (goalRight - goalLeft)) : 0.0;
+
+    // Wherever content shows, there is body behind it.
+    if (body.content > 0.04) {
+        const auto hold = [](double& value, double& speed, double limit, double sign) {
+            if ((value - limit) * sign > 0) {
+                value = limit;
+                speed = speed * sign > 0 ? 0.0 : speed;
+            }
+        };
+        hold(body.left, body.leftSpeed, card.left + kBodySideSlack, 1.0);
+        hold(body.right, body.rightSpeed, card.right - kBodySideSlack, -1.0);
+        hold(body.top, body.topSpeed, card.top + kBodyTopSlack, 1.0);
+    }
+
+    if (!card.open && body.top >= 0.0) {
+        body = Body{};
+        return true;
+    }
+    if (card.open && std::abs(body.left - goalLeft) + std::abs(body.right - goalRight) + std::abs(body.top - goalTop) < 0.15 &&
+        std::abs(body.leftSpeed) + std::abs(body.rightSpeed) + std::abs(body.topSpeed) < 1.0) {
+        body.left = goalLeft;
+        body.right = goalRight;
+        body.top = goalTop;
+        body.leftSpeed = body.rightSpeed = body.topSpeed = 0.0;
+        body.stretch = 0.0;
+    }
+    body.settled = body.left == before.left && body.right == before.right && body.top == before.top && body.content == before.content;
+    return false;
+}
+
+// Two distances to shapes, as the distance to both melted together over `reach` px.
+double Melt(double a, double b, double reach) {
+    if (reach < 0.01) {
+        return std::min(a, b);
+    }
+    const double h = std::max(reach - std::abs(a - b), 0.0) / reach;
+    return std::min(a, b) - h * h * reach * 0.25;
+}
+
+// Distance from a point to a rectangle with rounded corners; negative inside.
+double BoxDistance(double x, double y, double left, double top, double right, double bottom, double radius) {
+    const double qx = std::abs(x - (left + right) / 2) - (right - left) / 2 + radius;
+    const double qy = std::abs(y - (top + bottom) / 2) - (bottom - top) / 2 + radius;
+    const double outside = std::hypot(std::max(qx, 0.0), std::max(qy, 0.0));
+    return outside + std::min(std::max(qx, qy), 0.0) - radius;
+}
+
+// The body, its neck and how strongly they melt into the bar, for one frame.
+struct Goo {
+    double left = 0.0;
+    double right = 0.0;
+    double top = 0.0;
+    double bottom = 0.0;
+    double radius = 0.0;
+    double neckLeft = 0.0;
+    double neckRight = 0.0;
+    double neckReach = 0.0;                 // how strongly body and neck melt together
+    double reach = kGooRest;                // and the two of them with the bar
+
+    // Distance to body and neck melted together with the bar, whose surface lies `bar` px below.
+    double Distance(double x, double y, double bar) const {
+        const double body = BoxDistance(x, y, left, top, right, bottom, radius);
+        const double neck = BoxDistance(x, y, neckLeft, std::min(bottom - radius, -1.0), neckRight, 60.0, 0.0);
+        return Melt(bar, Melt(body, neck, neckReach), reach);
+    }
+};
+
+// `flatLeft` and `flatRight` bound the notch's flat top. The neck stands on it, so a body that reaches
+// out over one of the notch's slopes hangs there with a rounded underside instead of a pillar.
+Goo ShapeOf(Body const& body, double flatLeft, double flatRight) {
+    Goo goo;
+    const double height = std::max(-body.top, 1.0);
+    const double grown = std::clamp(height / body.full, 0.0, 1.0);
+    const double set = Smooth((grown - 0.35) / 0.65);                // 0 while it is a drop, 1 once it is a preview
+    // A drop just breaking the surface, or about to vanish under it, is narrower: a dome, not a table.
+    const double width = std::max(body.right - body.left, 1.0) * (1.0 - 0.65 * (1.0 - set) * (1.0 - Smooth(height / 60.0)));
+    const double middle = (body.left + body.right) / 2;
+    const double moving = std::min(body.stretch, kStretchFull) / kStretchFull;   // 1 in the middle of a move to another icon
+    goo.left = middle - width / 2;
+    goo.right = middle + width / 2;
+    goo.top = body.top;
+    // A young body is a round drop: a dome while most of it is still in the bar, then clear of the bar on
+    // its neck. A settled one has the preview's corners and sits at the preview's own gap.
+    const double round = std::min(width / 2, 0.8 * height);
+    goo.radius = std::min(kBodyRadius + std::max(round - kBodyRadius, 0.0) * (1.0 - set) + kStretchRound * moving, width / 2);
+    const double lift = body.gap + kNeckLift * std::sin(kPi * Smooth(grown)) * (1.0 - set);
+    goo.bottom = std::max(-lift, goo.top + 2 * goo.radius);
+    const double half = width / 2 * (kNeckNarrow + (1.0 - kNeckNarrow) * set);
+    goo.neckLeft = std::max(middle - half, flatLeft);
+    goo.neckRight = std::min(middle + half, flatRight);
+    if (goo.neckRight < goo.neckLeft + 2.0) {                        // the body is entirely off the flat top
+        const double at = std::clamp(middle, flatLeft, flatRight);
+        goo.neckLeft = at - 1.0;
+        goo.neckRight = at + 1.0;
+    }
+    // Shapes melt over a longer way while they move; a drop just breaking the surface melts over less,
+    // or it would jump up as it is born.
+    goo.reach = std::min(std::max(kGooRest + (kGooMove - kGooRest) * std::max(1.0 - set, moving), 2.4 * body.gap), 2.5 * height);
+    goo.neckReach = std::min(kGooMove * (1.0 - set), 2.5 * height);  // settled, the neck is the body's own side
+    return goo;
+}
+
+// The pixels a frame of goo covers: columns from `left`, rows from `top`, in screen px from the taskbar
+// window's left edge and the notch's flat top.
+struct GooFrame {
+    int left = 0;
+    int top = 0;
+    int width = 0;
+    int rows = 0;
+};
+
+GooFrame FrameOf(Goo const& goo, double below, double scale) {
+    const double margin = goo.reach + 4.0;
+    GooFrame frame;
+    frame.left = static_cast<int>(std::floor((std::min(goo.left, goo.neckLeft) - margin) * scale));
+    frame.top = static_cast<int>(std::floor((goo.top - 4.0) * scale));
+    frame.width = static_cast<int>(std::ceil((std::max(goo.right, goo.neckRight) + margin) * scale)) - frame.left;
+    frame.rows = static_cast<int>(std::ceil(below * scale)) - frame.top;
+    return frame;
+}
+
+// Draws a frame of goo into `pixels` (premultiplied, top row first). `surface` holds, for every column,
+// how far the bar's surface lies below the flat top. Below kBarOverlap only the columns left of
+// `keepLeft` and right of `keepRight` are drawn: between them are the taskbar's own icons. Walks each
+// row in strides as long as the distance to the nearest edge, so the cost follows the outline, not the area.
+void DrawGoo(Goo const& goo, GooFrame const& frame, std::vector<double> const& surface, double scale, double keepLeft,
+             double keepRight, uint32_t colour, uint32_t* pixels) {
+    const auto shade = [colour](double alpha) {
+        const auto a = static_cast<uint32_t>(std::lround(std::clamp(alpha, 0.0, 1.0) * 255.0));
+        const uint32_t r = ((colour >> 16) & 0xFF) * a / 255;
+        const uint32_t g = ((colour >> 8) & 0xFF) * a / 255;
+        const uint32_t b = (colour & 0xFF) * a / 255;
+        return a << 24 | r << 16 | g << 8 | b;
+    };
+    const uint32_t solid = shade(1.0);
+    const auto width = static_cast<size_t>(frame.width);
+    // The bar's surface is a curve; dividing by its steepness turns a height above it into a distance.
+    std::vector<double> flat(width, 1.0);
+    for (size_t x = 1; x + 1 < width; ++x) {
+        const double slope = (surface[x + 1] - surface[x - 1]) * scale / 2;
+        flat[x] = 1.0 / std::sqrt(1.0 + slope * slope);
+    }
+    for (int row = 0; row < frame.rows; ++row) {
+        uint32_t* line = pixels + static_cast<size_t>(row) * width;
+        const double y = (frame.top + row + 0.5) / scale;
+        for (size_t x = 0; x < width;) {
+            const double at = (frame.left + static_cast<double>(x) + 0.5) / scale;
+            if (y > kBarOverlap && at > keepLeft && at < keepRight) {
+                line[x++] = 0;
+                continue;
+            }
+            const double distance = goo.Distance(at, y, (surface[x] - y) * flat[x]) * scale;
+            const auto stride = static_cast<size_t>(std::max(1.0, (std::abs(distance) - 1.5) * 0.7));
+            const size_t end = y > 0 ? x + 1 : std::min(width, x + stride);
+            const uint32_t value = distance <= -0.5 ? solid : distance >= 0.5 ? 0u : shade(0.5 - distance);
+            std::fill(line + x, line + end, value);
+            x = end;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -687,18 +1012,19 @@ public:
                 pixels_[static_cast<size_t>(rows - 1 - full) * static_cast<size_t>(width) + static_cast<size_t>(x)] = pixel(alpha);
             }
         }
-        POINT destination{left, bottom - rows};
-        SIZE size{width, rows};
-        POINT source{0, 0};
-        BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-        if (!UpdateLayeredWindow(window_, nullptr, &destination, &size, dc_, &source, 0, &blend, ULW_ALPHA)) {
+        Show(left, bottom - rows, width, rows);
+    }
+
+    // Shows a window of width x rows px at left,top on screen, filled by `paint`, which is given the
+    // premultiplied pixels, top row first, and must write every one of them.
+    template <typename Paint>
+    void PresentPixels(int left, int top, int width, int rows, Paint&& paint) {
+        if (width <= 0 || rows <= 0 || !Resize(width, rows)) {
             Hide();
             return;
         }
-        if (!shown_) {
-            SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            shown_ = true;
-        }
+        paint(pixels_);
+        Show(left, top, width, rows);
     }
 
     void Hide() {
@@ -718,6 +1044,21 @@ public:
     }
 
 private:
+    void Show(int left, int top, int width, int rows) {
+        POINT destination{left, top};
+        SIZE size{width, rows};
+        POINT source{0, 0};
+        BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+        if (!UpdateLayeredWindow(window_, nullptr, &destination, &size, dc_, &source, 0, &blend, ULW_ALPHA)) {
+            Hide();
+            return;
+        }
+        if (!shown_) {
+            SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            shown_ = true;
+        }
+    }
+
     bool Resize(int width, int rows) {
         if (!window_) {
             window_ = CreateWindowExW(
@@ -726,6 +1067,10 @@ private:
             if (!window_) {
                 return false;
             }
+            // Resting the pointer on a window preview makes Windows hide every other window to show that
+            // one ("peek"). The liquid belongs to the taskbar, so it stays, as the taskbar does.
+            const BOOL stay = TRUE;
+            DwmSetWindowAttribute(window_, DWMWA_EXCLUDED_FROM_PEEK, &stay, sizeof(stay));
         }
         if (bitmap_ && width == width_ && rows == rows_) {
             return true;
@@ -783,6 +1128,7 @@ private:
     bool shown_ = false;
 };
 Overlay g_overlay;
+Overlay g_previewOverlay;        // the liquid body of the window preview
 
 // Draws, for both surfaces, what stands above the taskbar window's top edge. The curve is the one
 // Advance() gave the XAML outline, sampled once per screen column.
@@ -830,10 +1176,33 @@ std::chrono::steady_clock::time_point g_lastTick;
 void OnTick();
 void ResetAnimation();
 
+// While the pointer rests and everything has settled, the per-frame callback stops and this timer only
+// watches for a reason to start again. It belongs to a hidden message-only window of the system's "Static"
+// class, as the attention timer does.
+HWND g_restWindow = nullptr;
+struct Rest {
+    int frames = 0;            // in a row in which nothing changed
+    POINT cursor{};
+    RECT taskbar{};
+    HWND under = nullptr;      // the window under the cursor: a full-screen app may come up there
+    bool down = false;         // the mouse button
+};
+Rest g_rest;
+
+void StopRestTimer() {
+    if (g_restWindow) {
+        KillTimer(g_restWindow, 1);
+        DestroyWindow(g_restWindow);
+        g_restWindow = nullptr;
+    }
+}
+
 void StartFollowing() {
     if (g_following || g_unloading) {
         return;
     }
+    StopRestTimer();
+    g_rest.frames = 0;
     g_lastTick = std::chrono::steady_clock::now();
     g_renderingToken = Media::CompositionTarget::Rendering([](auto const&, auto const&) {
         try {
@@ -856,6 +1225,54 @@ void StopFollowing() {
         Media::CompositionTarget::Rendering(g_renderingToken);
         g_following = false;                     // only once revoked, so a failed revoke is retried
     }
+}
+
+bool PrimaryButtonDown() {
+    return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
+}
+
+void CALLBACK RestTick(HWND, UINT, UINT_PTR, DWORD) {
+    try {
+        POINT cursor{};
+        RECT taskbar{};
+        const bool same = GetCursorPos(&cursor) && cursor.x == g_rest.cursor.x && cursor.y == g_rest.cursor.y &&
+                          g_tracking.window && GetWindowRect(g_tracking.window, &taskbar) &&
+                          EqualRect(&taskbar, &g_rest.taskbar) && PrimaryButtonDown() == g_rest.down &&
+                          GetAncestor(WindowFromPoint(cursor), GA_ROOT) == g_rest.under;
+        if (!same) {
+            StartFollowing();
+        }
+    } catch (...) {
+    }
+}
+
+// True for a pointer event that arrives while the mod rests and the pointer has not moved: Windows sends
+// those over the taskbar's buttons all the time, and each would wake the mod for nothing.
+bool IdlePointerEvent() {
+    POINT cursor{};
+    return g_restWindow && GetCursorPos(&cursor) && cursor.x == g_rest.cursor.x && cursor.y == g_rest.cursor.y;
+}
+
+// Called at the end of a frame that leaves something drawn. Once kRestAfter of them in a row changed
+// nothing, stops following and leaves what is drawn as it is.
+void RestIfStill(bool still, POINT cursor, bool down) {
+    const bool same = still && cursor.x == g_rest.cursor.x && cursor.y == g_rest.cursor.y && down == g_rest.down;
+    g_rest.frames = same ? g_rest.frames + 1 : 0;
+    g_rest.cursor = cursor;
+    g_rest.down = down;
+    g_rest.taskbar = g_tracking.windowRect;
+    g_rest.under = GetAncestor(WindowFromPoint(cursor), GA_ROOT);
+    if (g_rest.frames < kRestAfter || g_unloading) {
+        return;
+    }
+    StopRestTimer();
+    g_restWindow = CreateWindowExW(0, L"Static", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    if (!g_restWindow || !SetTimer(g_restWindow, 1, kRestPollMs, RestTick)) {
+        StopRestTimer();                             // cannot watch: keep following
+        g_rest.frames = 0;
+        return;
+    }
+    StopFollowing();
 }
 
 // The taskbar window under the cursor, or null if the cursor is not on a taskbar.
@@ -1224,6 +1641,253 @@ bool TickDock(double cursorX, double cursorY, bool reachable, double dt) {
     return active;
 }
 
+// ---------------------------------------------------------------------------------------------
+// The window preview
+// ---------------------------------------------------------------------------------------------
+
+// Windows shows previews in Taskbar.FlyoutFrame, inside a window of its own that covers the whole monitor
+// and lies above everything. While this mod draws the body, it hides the frame's own background and sets
+// the opacity of its content; nothing else of it is touched. The body is drawn in g_previewOverlay, which
+// lies under that window, so the preview's content shows on top of it.
+struct Preview {
+    winrt::weak_ref<FrameworkElement> frame;
+    HWND window = nullptr;           // the preview's window
+    bool leaving = false;            // Windows has started to take the preview away
+    double leavingFor = 0.0;         // s since then
+    bool taken = false;              // its background is hidden and its opacity is this mod's
+    Body body;
+    Card last;                       // as last read; `open` means there was one
+    std::array<double, 6> drawn{};   // what the last drawing depended on, besides the body
+};
+Preview g_preview;
+
+struct PreviewParts {
+    Controls::Grid grid{nullptr};
+    UIElement background{nullptr};
+    UIElement content{nullptr};
+};
+
+PreviewParts FindPreviewParts() {
+    PreviewParts parts;
+    auto frame = g_preview.frame.get();
+    parts.grid = frame ? FindNamed(frame, L"HoverFlyoutGrid", 3).try_as<Controls::Grid>() : nullptr;
+    if (parts.grid) {
+        parts.background = FindNamed(parts.grid, L"HoverFlyoutBackground", 1);
+        parts.content = FindNamed(parts.grid, L"HoverFlyoutContent", 1);
+    }
+    return parts;
+}
+
+// The preview's window on the taskbar's monitor. Its title is a name in Windows' code, not a translation.
+HWND FindPreviewWindow() {
+    const HMONITOR monitor = MonitorFromWindow(g_tracking.window, MONITOR_DEFAULTTONEAREST);
+    const DWORD thread = GetCurrentThreadId();
+    const auto fits = [&](HWND window) {
+        return window && IsWindow(window) && GetWindowThreadProcessId(window, nullptr) == thread &&
+               MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) == monitor;
+    };
+    if (fits(g_preview.window)) {
+        return g_preview.window;
+    }
+    g_preview.window = nullptr;
+    for (HWND window = nullptr;
+         (window = FindWindowExW(nullptr, window, L"XamlExplorerHostIslandWindow", L"TaskbarExtendedUIFlyout")) != nullptr;) {
+        if (fits(window)) {
+            g_preview.window = window;
+            break;
+        }
+    }
+    return g_preview.window;
+}
+
+// Gives the preview its own look back. Never throws.
+void ReleasePreview() {
+    if (!g_preview.taken) {
+        return;
+    }
+    g_preview.taken = false;
+    try {
+        const auto parts = FindPreviewParts();
+        if (parts.background) {
+            parts.background.ClearValue(UIElement::OpacityProperty());
+        }
+        if (parts.content) {
+            parts.content.ClearValue(UIElement::OpacityProperty());
+        }
+    } catch (...) {
+    }
+}
+
+void DropPreview() {
+    ReleasePreview();
+    g_previewOverlay.Hide();
+    g_preview.body = {};
+    g_preview.last = {};
+    g_preview.drawn = {};
+}
+
+// Where the preview is, in the body's coordinates. False if none is shown.
+bool ReadCard(PreviewParts const& parts, Card& card) {
+    HWND window = parts.grid && parts.content ? FindPreviewWindow() : nullptr;
+    RECT rect;
+    if (!window || !IsWindowVisible(window) || !GetWindowRect(window, &rect) || parts.grid.ActualHeight() < 20) {
+        return false;                                        // Windows empties the frame once a preview has left
+    }
+    const auto root = parts.grid.XamlRoot();
+    const double scale = root ? root.RasterizationScale() : g_tracking.scale;
+    const double flatTop = g_dock.originY + g_dock.box.top;
+    const auto toX = [&](double x) { return (rect.left + x * scale) / g_tracking.scale - g_tracking.windowX; };
+    const auto toY = [&](double y) { return (rect.top + y * scale) / g_tracking.scale - g_tracking.windowY - flatTop; };
+    // TransformToVisual includes Windows' animation; the layout position is where that animation ends.
+    const auto goal = parts.grid.ActualOffset();
+    const auto placed = parts.grid.TransformToVisual(nullptr);
+    const auto corner = placed.TransformPoint({0, 0});
+    const auto width = static_cast<float>(parts.grid.ActualWidth());
+    card.left = toX(corner.X);
+    card.right = toX(placed.TransformPoint({width, 0}).X);
+    card.top = toY(corner.Y);
+    card.goalLeft = toX(goal.x);
+    card.goalRight = card.goalLeft + width * scale / g_tracking.scale;
+    card.goalTop = toY(goal.y);
+    const double bottom = toY(goal.y + parts.grid.ActualHeight() - parts.grid.Padding().Bottom);
+    card.gap = std::max(0.0, -bottom);
+    // Only a preview that will stand on the bar. Anything else, such as another Windows build that places
+    // it in another way, is left to Windows.
+    const bool sane = std::isfinite(card.left + card.right + card.top + card.goalLeft + card.goalRight + bottom) &&
+                      card.goalTop < -20 && bottom > -kMaxGap && bottom < kMaxGap && card.goalRight > card.goalLeft + 20;
+    if (!sane) {
+        return false;
+    }
+    // In the frame in which the preview is given a new place, the transform is still the old animation's
+    // (measured: it read 44 px off for one frame). Until the next frame it is where it was.
+    Card& last = g_preview.last;
+    if (std::abs(card.goalLeft - last.goalLeft) + std::abs(card.goalRight - last.goalRight) + std::abs(card.goalTop - last.goalTop) > 0.5) {
+        const bool first = !last.open;
+        card.left = first ? card.goalLeft : last.left;
+        card.right = first ? card.goalRight : last.right;
+        card.top = first ? 0.0 : last.top;
+    }
+    last = card;
+    last.open = true;
+    return true;
+}
+
+void DrawPreview() {
+    const Box& box = g_dock.box;
+    const double scale = g_tracking.scale;
+    const double boxLeft = g_dock.originX + box.left;
+    const double flatLeft = boxLeft + box.slope;
+    const double flatRight = boxLeft + box.width - box.slope;
+    const Goo goo = ShapeOf(g_preview.body, flatLeft, flatRight);
+    const double margin = goo.reach + 4.0;
+    // Only over the notch's slopes is there anything to draw beside the bar.
+    const bool inside = goo.left - margin > flatLeft && goo.right + margin < flatRight;
+    const GooFrame frame = FrameOf(goo, inside ? kBarOverlap : box.height, scale);
+    static std::vector<double> surface;
+    surface.resize(static_cast<size_t>(std::max(frame.width, 0)));
+    for (size_t x = 0; x < surface.size(); ++x) {
+        const double at = (frame.left + static_cast<double>(x) + 0.5) / scale - boxLeft;
+        surface[x] = at < 0 || at > box.width ? box.height : SurfaceDrop(at, box) - RaiseAt(g_dock, at);
+    }
+    const int top = static_cast<int>(std::lround(g_tracking.windowRect.top + (g_dock.originY + box.top) * scale)) + frame.top;
+    g_previewOverlay.PresentPixels(g_tracking.windowRect.left + frame.left, top, frame.width, frame.rows, [&](uint32_t* pixels) {
+        DrawGoo(goo, frame, surface, scale, flatLeft - 6.0, flatRight + 6.0, g_settings.colour, pixels);
+    });
+}
+
+// The preview's frame of the animation, after the dock's. True while there is a preview or a body.
+bool TickPreview(bool notch, double dt) {
+    const auto parts = FindPreviewParts();
+    Card card;
+    const bool shown = notch && g_settings.preview && ReadCard(parts, card);
+    if (!notch || !g_settings.preview) {
+        DropPreview();
+        return false;
+    }
+    if (g_preview.leaving) {
+        // A preview that was about to leave but still stands where it was is staying after all.
+        g_preview.leavingFor += dt;
+        if (!shown || (g_preview.leavingFor > 0.4 && std::abs(card.top - card.goalTop) < 0.5)) {
+            g_preview.leaving = false;
+        }
+    }
+    if (!shown) {
+        g_preview.last = {};                                 // the next one starts somewhere else
+    }
+    card.shown = shown;
+    card.hangs = card.goalLeft < g_dock.originX + g_dock.box.left + g_dock.box.slope ||
+                 card.goalRight > g_dock.originX + g_dock.box.left + g_dock.box.width - g_dock.box.slope;
+    card.open = shown && !g_preview.leaving;
+    Body& body = g_preview.body;
+    if (!shown && !body.alive) {
+        DropPreview();
+        return false;
+    }
+    if (shown) {
+        g_preview.taken = true;
+        if (parts.background && parts.background.Opacity() != 0.0) {
+            parts.background.Opacity(0.0);
+        }
+    }
+    const double boxLeft = g_dock.originX + g_dock.box.left;
+    const double middle = (card.goalLeft + card.goalRight) / 2;
+    // Born where the surface already stands up under the pointer, if that is near the preview.
+    const double crest = boxLeft + g_dock.crest;
+    const bool risen = g_dock.crest >= 0 && g_dock.lift > 0.2 && crest > card.goalLeft && crest < card.goalRight;
+    const double centre = (body.left + body.right) / 2;
+    if (AdvanceBody(body, card, risen ? crest : middle, dt)) {
+        // It falls back into the bar: a ripple runs out from there.
+        if (g_settings.motion && centre > boxLeft && centre < boxLeft + g_dock.box.width && g_dock.ripples.size() < kMaxRipples) {
+            g_dock.ripples.push_back({centre - boxLeft, 0.0});
+        }
+        g_previewOverlay.Hide();
+        g_preview.drawn = {};
+        if (!shown) {
+            ReleasePreview();
+        }
+        return true;                                         // one more frame, for the ripple
+    }
+    if (shown && parts.content.Opacity() != body.content) {
+        parts.content.Opacity(body.content);
+    }
+    const std::array<double, 6> inputs{g_dock.originX, g_dock.originY, g_dock.box.left, g_dock.box.width,
+                                       static_cast<double>(g_settings.colour), static_cast<double>(g_tracking.windowRect.top)};
+    if (body.alive && (!body.settled || g_dock.changed || inputs != g_preview.drawn)) {
+        DrawPreview();
+        g_preview.drawn = inputs;
+    }
+    return true;
+}
+
+// Windows is about to bring a preview up. Its first frame must already be without its own black and
+// with its content hidden, so this cannot wait for the next tick.
+void OnPreviewEntering() {
+    g_preview.leaving = false;
+    g_preview.leavingFor = 0.0;
+    auto grid = g_tracking.dockGrid.get();
+    DockGeometry dock;
+    if (!g_settings.preview || !g_settings.dock || !grid || !RefreshWindow() || !MeasureDock(dock) || !HasDockNotch(dock.body, dock.slope) ||
+        GetWindowThreadProcessId(g_tracking.window, nullptr) != GetCurrentThreadId()) {
+        return;                                              // no notch to grow from: Windows' own preview
+    }
+    const auto parts = FindPreviewParts();
+    if (!parts.grid || !parts.background || !parts.content) {
+        return;
+    }
+    StartFollowing();
+    g_preview.taken = true;
+    parts.background.Opacity(0.0);
+    parts.content.Opacity(g_preview.body.alive ? g_preview.body.content : 0.0);
+}
+
+void OnPreviewLeaving() {
+    g_preview.leaving = true;
+    g_preview.leavingFor = 0.0;
+    if (g_preview.taken) {
+        StartFollowing();
+    }
+}
+
 // While nothing animates, the mod looks at the buttons every kAttentionPollMs for an app that starts
 // asking for attention (or stops). The timer belongs to a hidden message-only window of the system's
 // "Static" class, so destroying that window ends the timer. Created and destroyed on the taskbar's
@@ -1346,7 +2010,9 @@ void ClearOutlines() {
 // Flattens both surfaces at once and stops following, after an error or when the taskbar the mod was
 // following goes away. Never throws.
 void ResetAnimation() {
+    StopRestTimer();
     g_overlay.Hide();
+    DropPreview();
     try {
         StopFollowing();
     } catch (...) {
@@ -1392,8 +2058,7 @@ void OnTick() {
 
     // A click on a raised notch knocks its surface down, and sends a ripple out each way from the
     // crest; the spring brings the surface back with a bounce.
-    const int button = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
-    const bool down = (GetAsyncKeyState(button) & 0x8000) != 0;
+    const bool down = PrimaryButtonDown();
     if (down && !g_buttonWasDown && g_settings.motion) {
         for (Surface* surface : {&g_dock, &g_tray}) {
             if (surface->over && surface->lift > 0.5) {
@@ -1422,6 +2087,15 @@ void OnTick() {
         } catch (...) {
         }
     }
+    // The preview's liquid body stands on the dock, so it comes after it. If it fails, the preview gets
+    // its own look back and the rest carries on.
+    bool previewActive = false;
+    try {
+        DockGeometry dock;
+        previewActive = TickPreview(g_settings.dock && MeasureDock(dock) && HasDockNotch(dock.body, dock.slope), dt);
+    } catch (...) {
+        DropPreview();
+    }
     // The overlay is redrawn only when a surface or the window moved.
     const std::array<double, 8> overlayInputs{
         static_cast<double>(rect.left), static_cast<double>(rect.top), static_cast<double>(rect.right),
@@ -1432,10 +2106,13 @@ void OnTick() {
         g_dock.changed = false;
         g_tray.changed = false;
     }
-    if (!dockActive && !trayActive) {
+    if (!dockActive && !trayActive && !previewActive) {
         StopFollowing();                                     // both flat: nothing to animate until the next wake-up
         g_overlayInputs = {};
+        return;
     }
+    const bool bodyStill = !g_preview.leaving && (!g_preview.body.alive || g_preview.body.settled);
+    RestIfStill(g_dock.still && g_tray.still && bodyStill, cursor, down);
 }
 
 // Takes the tray's pointer handler off the element it was put on and forgets the tray, so it can be
@@ -1477,7 +2154,7 @@ void HookUpTray(Controls::Panel const& host, uint32_t index, FrameworkElement co
         [](winrt::Windows::Foundation::IInspectable const& sender, Input::PointerRoutedEventArgs const&) {
             // Nothing may escape into Explorer: a failure here only costs the bulge.
             try {
-                if (g_unloading) {
+                if (g_unloading || IdlePointerEvent()) {
                     return;
                 }
                 auto element = sender.try_as<FrameworkElement>();
@@ -1542,6 +2219,9 @@ HWND FindOwnTaskbar();
 // preview opens, and no exit event follows, which left the bulge standing. From here the per-frame
 // callback follows the real cursor.
 void OnDockPointerMoved(FrameworkElement const& frame) {
+    if (IdlePointerEvent()) {
+        return;
+    }
     auto grid = FindRootGrid(frame);
     if (!grid) {
         return;
@@ -1617,6 +2297,68 @@ int WINAPI TaskbarFrame_OnPointerMoved_Hook(void* pThis, void* pArgs) {
     return TaskbarFrame_OnPointerMoved_Original(pThis, pArgs);
 }
 
+// The window preview's frame is learned from its layout pass. The other three say what Windows is about
+// to do with it; they are calls inside Windows' code, whose `this` is not a XAML object and is not used.
+using FlyoutFrame_MeasureOverride_t = int(WINAPI*)(void* pThis, winrt::Windows::Foundation::Size available,
+                                                   winrt::Windows::Foundation::Size* desired);
+FlyoutFrame_MeasureOverride_t FlyoutFrame_MeasureOverride_Original;
+
+int WINAPI FlyoutFrame_MeasureOverride_Hook(void* pThis, winrt::Windows::Foundation::Size available,
+                                            winrt::Windows::Foundation::Size* desired) {
+    try {
+        FrameworkElement element = nullptr;
+        if (!g_unloading) {
+            static_cast<IUnknown*>(pThis)->QueryInterface(winrt::guid_of<FrameworkElement>(), winrt::put_abi(element));
+        }
+        if (element && g_preview.frame.get() != element) {
+            ReleasePreview();                                // another taskbar's frame: the last one gets its look back
+            g_preview.frame = winrt::make_weak(element);
+            g_preview.window = nullptr;
+        }
+        if (element && g_preview.taken) {
+            StartFollowing();                                // it changes: the mod may be resting
+        }
+    } catch (...) {
+    }
+    return FlyoutFrame_MeasureOverride_Original(pThis, available, desired);
+}
+
+using FlyoutFrame_Animation_t = void(WINAPI*)(void* pThis);
+FlyoutFrame_Animation_t FlyoutFrame_StartEntranceAnimation_Original;
+FlyoutFrame_Animation_t FlyoutFrame_StartExitAnimation_Original;
+FlyoutFrame_Animation_t FlyoutFrame_PlayReinvokeAnimation_Original;
+
+// Without all of them the preview cannot be followed, and is left as Windows draws it.
+bool PreviewHooked() {
+    return FlyoutFrame_MeasureOverride_Original && FlyoutFrame_StartEntranceAnimation_Original &&
+           FlyoutFrame_StartExitAnimation_Original;
+}
+
+void RunPreviewStep(void (*step)()) {
+    try {
+        if (!g_unloading && PreviewHooked()) {
+            step();
+        }
+    } catch (...) {
+        DropPreview();
+    }
+}
+
+void WINAPI FlyoutFrame_StartEntranceAnimation_Hook(void* pThis) {
+    RunPreviewStep(OnPreviewEntering);
+    FlyoutFrame_StartEntranceAnimation_Original(pThis);
+}
+
+void WINAPI FlyoutFrame_StartExitAnimation_Hook(void* pThis) {
+    RunPreviewStep(OnPreviewLeaving);
+    FlyoutFrame_StartExitAnimation_Original(pThis);
+}
+
+void WINAPI FlyoutFrame_PlayReinvokeAnimation_Hook(void* pThis) {
+    RunPreviewStep([] { g_preview.leaving = false; });
+    FlyoutFrame_PlayReinvokeAnimation_Original(pThis);
+}
+
 HMODULE GetTaskbarViewModuleHandle() {
     HMODULE module = GetModuleHandleW(L"Taskbar.View.dll");
     if (!module) {
@@ -1632,6 +2374,31 @@ bool HookTaskbarViewDllSymbols(HMODULE module) {
             {LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::Taskbar::implementation::TaskbarFrame,struct winrt::Windows::UI::Xaml::Controls::IControlOverrides>::OnPointerMoved(void *))"},
             &TaskbarFrame_OnPointerMoved_Original,
             TaskbarFrame_OnPointerMoved_Hook,
+        },
+        // Optional: without these the window preview stays as Windows draws it.
+        {
+            {LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::Taskbar::implementation::FlyoutFrame,struct winrt::Windows::UI::Xaml::IFrameworkElementOverrides>::MeasureOverride(struct winrt::Windows::Foundation::Size,struct winrt::Windows::Foundation::Size *))"},
+            &FlyoutFrame_MeasureOverride_Original,
+            FlyoutFrame_MeasureOverride_Hook,
+            true,
+        },
+        {
+            {LR"(public: void __cdecl winrt::Taskbar::implementation::FlyoutFrame::StartEntranceAnimation(void))"},
+            &FlyoutFrame_StartEntranceAnimation_Original,
+            FlyoutFrame_StartEntranceAnimation_Hook,
+            true,
+        },
+        {
+            {LR"(public: void __cdecl winrt::Taskbar::implementation::FlyoutFrame::StartExitAnimation(void))"},
+            &FlyoutFrame_StartExitAnimation_Original,
+            FlyoutFrame_StartExitAnimation_Hook,
+            true,
+        },
+        {
+            {LR"(public: void __cdecl winrt::Taskbar::implementation::FlyoutFrame::PlayReinvokeAnimation(void))"},
+            &FlyoutFrame_PlayReinvokeAnimation_Original,
+            FlyoutFrame_PlayReinvokeAnimation_Hook,
+            true,
         },
     };
     if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {
@@ -1708,9 +2475,13 @@ void RemoveEverything() {
         }
     };
     attempt([] { StopFollowing(); });
+    attempt([] { StopRestTimer(); });
     attempt([] { StopAttentionTimer(); });
     attempt([] { ClearRide(); });
     attempt([] { g_overlay.Destroy(); });
+    attempt([] { DropPreview(); });
+    attempt([] { g_previewOverlay.Destroy(); });
+    g_preview = {};
     attempt([] { DetachTray(); });
     g_trayHandler = nullptr;
     for (auto const& weak : g_canvases) {
@@ -1738,6 +2509,7 @@ void LoadSettings() {
     g_settings.motion = Wh_GetIntSetting(L"motion") != 0;
     g_settings.attention = Wh_GetIntSetting(L"attention") != 0;
     g_settings.ride = Wh_GetIntSetting(L"ride") != 0;
+    g_settings.preview = Wh_GetIntSetting(L"preview") != 0;
 
     uint32_t colour = 0xFF000000u;
     PCWSTR text = Wh_GetStringSetting(L"color");

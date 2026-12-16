@@ -15,8 +15,12 @@ the swell leans into the motion. When an app asks for attention, the surface bre
 then settles into a low swell until you look. The notch around the clock and system icons rises and
 ripples too.
 
-The showcase above was recorded with version 0.5.0, before the ripple, the riding icons and the attention
-swell were added.
+Since 0.8.0 window previews are part of the same liquid. A preview swells out of the bar as a drop, stretches
+up into its shape and stays joined to the bar by soft feet; move to another icon and it stretches across;
+leave, and it sinks back in and sends out a ripple.
+
+The showcase above was recorded with version 0.5.0, before the ripple, the riding icons, the attention swell
+and the liquid previews were added.
 
 ## Get the whole look in one step
 
@@ -74,24 +78,31 @@ up, and the mouse does not see it: clicks land on the window underneath.
 | Liquid motion | The dip and ripple on a click, and the lean on a fast sweep | On |
 | Attention swell | The surface breathes over an app that asks for attention, then rests as a low swell until you open it | On |
 | Icons ride the surface | Dock icons rise and fall with the surface under them | On |
+| Liquid window previews | Previews grow out of the bar and sink back into it; off gives Windows' own movement | On |
 | Colour | The notch's colour as `#RRGGBB`; it must match the theme's notch | `#000000` |
 
 ## Known limitations
 
 - Built for NotchDock's notch shape only; other themes are ignored on purpose.
-- The tray's bulge and the attention swell start working after the dock has been hovered once since
-  Explorer started.
+- The tray's bulge, the attention swell and the liquid previews start working after the dock has been hovered
+  once since Explorer started.
 - The bulge sinks while another program's window covers the taskbar, such as a full-screen app.
-- Tested on Windows 11 build 26300 with one taskbar. Taskbars on secondary monitors, top or side taskbars
-  and other builds are untested.
+- Tested on Windows 11 build 26300 with one taskbar. Taskbars on secondary monitors, top or side taskbars,
+  previews opened from the keyboard and other builds are untested.
 
 ## How it works
 
 It hooks `TaskbarFrame::OnPointerMoved` in Taskbar.View.dll, as Taskbar Dock Animation does, only to learn
 that the pointer has arrived and where the taskbar is. From then on a per-frame callback follows the real
 cursor, because pointer events stop once a window preview opens. Each bulge is one XAML `Polygon` redrawn
-every frame, plus the click-through overlay window described above. Everything the mod adds is removed when
-it is disabled or unloaded.
+every frame, plus the click-through overlay window described above.
+
+For window previews it also hooks four functions of `FlyoutFrame`, the element Windows shows them in, to learn
+when one comes, goes and where it is. Windows still shows and moves the preview itself. The mod hides the
+preview's own background, fades its content, and draws the black body in a second click-through overlay
+underneath, melted together with the notch. If those functions are not found, the previews stay as Windows
+draws them. Once nothing moves, the mod stops drawing until the pointer does. Everything the mod adds or hides
+is put back when it is disabled or unloaded.
 
 ## License
 
