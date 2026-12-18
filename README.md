@@ -70,16 +70,19 @@ up, and the mouse does not see it: clicks land on the window underneath.
 
 | Setting | What it does | Default |
 |---|---|---|
-| Dock notch | Turns the effect on or off for the main notch | On |
-| Tray notch | Turns the effect on or off for the clock and system icons | On |
+| App notch > Swell under the pointer | Raises the surface under the pointer on the notch that holds the apps | On |
+| App notch > Width | Width of the raised stretch, in pixels (60 to 400) | 168 |
+| Clock notch > Swell under the pointer | The same for the notch around the clock and system icons | On |
+| Clock notch > Width | Width of the raised stretch, in pixels (40 to 300) | 120 |
 | Height | How far the surface may rise, in pixels (2 to 24) | 8 |
-| Dock bulge width | Width of the raised stretch on the dock, in pixels (60 to 400) | 168 |
-| Tray bulge width | Width of the raised stretch on the tray, in pixels (40 to 300) | 120 |
-| Liquid motion | The dip and ripple on a click, and the lean on a fast sweep | On |
-| Attention swell | The surface breathes over an app that asks for attention, then rests as a low swell until you open it | On |
-| Icons ride the surface | Dock icons rise and fall with the surface under them | On |
-| Liquid window previews | Previews grow out of the bar and sink back into it; off gives Windows' own movement | On |
+| Effects > Liquid window previews | Previews grow out of the bar and sink back into it; off gives Windows' own movement | On |
+| Effects > Liquid motion | The dip and ripple on a click, and the lean on a fast sweep | On |
+| Effects > Icons ride the surface | App icons rise and fall with the surface under them | On |
+| Effects > Attention swell | The surface breathes over an app that asks for attention, then rests as a low swell until you open it | On |
 | Colour | The notch's colour as `#RRGGBB`; it must match the theme's notch | `#000000` |
+
+Since 0.9.0 the settings are grouped. If you used an earlier version, set them again once: the old names are
+no longer read.
 
 ## Known limitations
 
@@ -101,7 +104,8 @@ For window previews it also hooks four functions of `FlyoutFrame`, the element W
 when one comes, goes and where it is. Windows still shows and moves the preview itself. The mod hides the
 preview's own background, fades its content, and draws the black body in a second click-through overlay
 underneath, melted together with the notch. If those functions are not found, the previews stay as Windows
-draws them. Once nothing moves, the mod stops drawing until the pointer does. Everything the mod adds or hides
+draws them. For the attention swell it hooks the function with which a taskbar button updates its look, so
+it does not have to keep checking. Once nothing moves, the mod stops drawing until the pointer does. Everything the mod adds or hides
 is put back when it is disabled or unloaded.
 
 ## License

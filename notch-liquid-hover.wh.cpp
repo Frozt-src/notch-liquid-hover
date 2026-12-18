@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id              notch-liquid-hover
 // @name            Notch Liquid Hover
-// @description     Turns the NotchDock into a liquid: it swells under the pointer, and window previews grow out of it
-// @version         0.8.0
+// @description     Makes the taskbar notches of the NotchDock theme liquid: they swell under the pointer, and window previews grow out of them
+// @version         0.9.0
 // @author          frozt
 // @github          https://github.com/Frozt-src
 // @license         Apache-2.0
@@ -15,114 +15,93 @@
 /*
 # Notch Liquid Hover
 
-A liquid hover effect for the **NotchDock** taskbar theme. Point at an icon and the notch's top edge
-swells up under it like the surface of a liquid, glides with the pointer from icon to icon, and sinks
-back with a soft spring when the pointer leaves. At either end of the row the notch's curved slope
-lifts with it, and the icons ride up and down on the surface. Click an icon and the surface dips,
-springs back and sends a ripple running out along the notch; sweep the pointer fast and the swell
-leans into the motion. When an app asks for attention, the surface breathes over its icon and then
-settles into a low swell until you look. The notch around the clock and system icons rises and
-ripples too.
+![A window preview grows out of the taskbar's black notch, stretches across to the next app and sinks back in](https://raw.githubusercontent.com/Frozt-src/notch-liquid-hover/main/media/preview.gif)
 
-Window previews are part of the same liquid. A preview swells out of the bar as a drop, stretches up
-into its shape and stays joined to the bar by soft feet; move to another icon and it stretches across;
-leave, and it sinks back in and sends out a ripple.
+Turns the taskbar's black notches into a liquid. It works on top of the **NotchDock** theme, which gives
+the Windows 11 taskbar a black notch for your apps and a second one for the clock.
 
-**For the best experience, install this mod alongside the NotchDock theme for
-[Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler).** The theme
-works on its own; this mod is what makes its notches move. The theme and its setup are linked from
-[the mod's repository](https://github.com/Frozt-src/notch-liquid-hover).
+- **Under the pointer** the notch's edge swells up, follows you from icon to icon and sinks back when you leave.
+  The icons ride up and down on it.
+- **Window previews** grow out of the bar as a drop, stretch across when you move to another icon, and sink
+  back in.
+- **A click** makes the surface dip and sends a ripple along the notch.
+- **An app that asks for attention** makes the surface breathe over its icon, then rest as a low swell until
+  you look.
 
-## Requirements
+## You need the NotchDock theme
 
-- [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler) with the
-  NotchDock theme applied. Without the theme this mod does nothing: it checks for the NotchDock
-  notch shape and stays idle on any other taskbar, so it is safe to leave enabled.
-- A taskbar at the bottom of the screen.
-- Optional: [Taskbar Dock Animation](https://windhawk.net/mods/taskbar-dock-animation) for icon
-  magnification; the two work together.
+Without it this mod does nothing: it looks for the theme's notch shape and stays idle on any other taskbar.
 
-## Clicks go through
-
-The bulge rises a few pixels above the taskbar. Where a maximised window reaches down to the
-taskbar, that part of the bulge is drawn in a thin overlay above the window. The overlay is shown only
-while the bulge is up, and the mouse does not see it: clicks land on the window underneath.
+1. Install [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler).
+2. Open its settings, switch to the textual mode, and paste the theme from
+   [the NotchDock page](https://github.com/Frozt-src/notch-liquid-hover/blob/main/theme/README.md#manual-installation).
+3. Enable this mod and point at the taskbar.
 
 ## Settings
 
-- **Dock notch** / **Tray notch**: turn the effect on or off for each notch.
-- **Height**: how far the surface may rise, in pixels (2 to 24, default 8).
-- **Dock bulge width** / **Tray bulge width**: how wide the raised stretch is (defaults 168 and 120).
-- **Liquid motion**: the dip and ripple on a click, and the lean on a fast sweep (on by default).
-- **Attention swell**: the swell over an app that asks for attention (on by default).
-- **Icons ride the surface**: dock icons rise and fall with the surface under them (on by default).
-- **Liquid window previews**: previews grow out of the bar and sink back into it (on by default).
-- **Colour**: the notch's colour as `#RRGGBB` (default `#000000`, NotchDock's black). If you change
-  the theme's notch colour, set the same colour here.
+- **App notch** and **Clock notch**: turn the swell on or off for each, and set how wide it is.
+- **Height**: how far the surface may rise.
+- **Effects**: the liquid window previews, the dip and ripple, the riding icons and the attention swell can each
+  be turned off.
+- **Colour**: only needed if you changed the theme's black. Use the same colour as the theme's notch.
 
-## Known limitations
+## Limitations
 
-- Built for NotchDock's notch shape only; other themes are ignored on purpose.
-- The tray's bulge and the attention swell start working after the dock has been hovered once since
-  Explorer started.
-- The bulge sinks while another program's window covers the taskbar, such as a full-screen app.
-- Tested on Windows 11 build 26300 with one taskbar. Taskbars on secondary monitors, top or side
-  taskbars and other builds are untested.
+- For a taskbar at the bottom of the screen.
+- The clock notch, the attention swell and the liquid previews start working once you have pointed at the app
+  notch after Explorer started.
+- The part of the swell above the taskbar is drawn over the window behind it. Clicks there go to that window.
+- Tested on Windows 11 build 26300 with one taskbar. Several monitors with taskbars are untested.
 
-## How it works
+## Similar mods
 
-It hooks `TaskbarFrame::OnPointerMoved` in Taskbar.View.dll, as Taskbar Dock Animation does, only to
-learn that the pointer has arrived and where the taskbar is. From then on a per-frame callback
-follows the real cursor, because pointer events stop once a window preview opens. Each bulge is one
-XAML `Polygon` redrawn every frame, plus the click-through overlay window described above.
-
-For window previews it also hooks four functions of `FlyoutFrame`, the element Windows shows them in, to
-learn when one comes, goes and where it is. Windows still shows and moves the preview itself. The mod
-hides the preview's own background, fades its content, and draws the black body in a second
-click-through overlay underneath, melted together with the notch. If those functions are not found, the
-previews stay as Windows draws them. Everything the mod adds or hides is put back when it is disabled or
-unloaded.
-
-## License
-
-Copyright 2026 [frozt](https://github.com/Frozt-src). Licensed under the
-[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). If you distribute this mod or a
-modified version, keep its copyright and attribution notices and mark the files you changed.
+- [Taskbar Dock Animation](https://windhawk.net/mods/taskbar-dock-animation) enlarges the icons under the
+  pointer. It does not change the taskbar's shape, and both can be used together.
+- [MacOS Style Dock](https://windhawk.net/mods/macos-style-dock) restyles the taskbar as a frosted or glass dock
+  with magnifying icons. This mod animates the shape of a black notch that a Taskbar Styler theme draws.
+- [Mac Island & Dock](https://windhawk.net/mods/mac-island-dock) can show a dock instead of the taskbar. This mod
+  keeps Windows' own taskbar.
 */
 // ==/WindhawkModReadme==
 
 // ==WindhawkModSettings==
 /*
-- dock: true
-  $name: Dock notch
-  $description: Raise the surface under the pointer on the taskbar's main notch
-- tray: true
-  $name: Tray notch
-  $description: Raise the surface under the pointer on the notch around the clock and system icons
+- dock:
+  - enabled: true
+    $name: Swell under the pointer
+    $description: Raise the surface under the pointer on the notch that holds the apps
+  - width: 168
+    $name: Width
+    $description: Width of the raised stretch, in pixels (60 to 400)
+  $name: App notch
+- tray:
+  - enabled: true
+    $name: Swell under the pointer
+    $description: Raise the surface under the pointer on the notch around the clock and system icons
+  - width: 120
+    $name: Width
+    $description: Width of the raised stretch, in pixels (40 to 300)
+  $name: Clock notch
 - height: 8
   $name: Height
   $description: Room above the notch that the surface may rise into, in pixels (2 to 24). It settles at about 80% of this
-- dockWidth: 168
-  $name: Dock bulge width
-  $description: Width of the raised stretch on the dock notch, in pixels (60 to 400)
-- trayWidth: 120
-  $name: Tray bulge width
-  $description: Width of the raised stretch on the tray notch, in pixels (40 to 300)
-- motion: true
-  $name: Liquid motion
-  $description: The surface dips and sends out a ripple when you click an icon, and leans into fast pointer moves
-- attention: true
-  $name: Attention swell
-  $description: The surface breathes over an app that asks for attention, then rests as a low swell until you look
-- ride: true
-  $name: Icons ride the surface
-  $description: Dock icons rise and fall with the surface under them
-- preview: true
-  $name: Liquid window previews
-  $description: Window previews swell out of the bar, stretch from icon to icon and sink back into it
+- effects:
+  - preview: true
+    $name: Liquid window previews
+    $description: Window previews swell out of the bar, stretch from icon to icon and sink back into it
+  - motion: true
+    $name: Liquid motion
+    $description: The surface dips and sends out a ripple when you click an icon, and leans into fast pointer moves
+  - ride: true
+    $name: Icons ride the surface
+    $description: App icons rise and fall with the surface under them
+  - attention: true
+    $name: Attention swell
+    $description: The surface breathes over an app that asks for attention, then rests as a low swell until you look
+  $name: Effects
 - color: "#000000"
   $name: Colour
-  $description: The notch's colour as #RRGGBB. It must match the theme's notch, or the bulge shows as a patch
+  $description: The notch's colour as #RRGGBB. It must match the theme's notch, or the swell shows as a patch
 */
 // ==/WindhawkModSettings==
 
@@ -239,7 +218,7 @@ constexpr double kLeanSag = 0.5;         // a leaning crest is this share of its
 // its front, travelling at kRippleSpeed, its height dying away with time constant kRippleDecay.
 constexpr double kRippleSpeed = 260.0;   // px per second
 constexpr double kRippleHalf = 16.0;     // px
-constexpr double kRippleShare = 0.8;     // of the hover's full rise (0.45 measured only 1 px past the bulge)
+constexpr double kRippleShare = 0.8;     // of the hover's full rise (half of it barely shows past the bulge)
 constexpr double kRippleDecay = 0.5;     // s
 constexpr double kRippleLife = 1.6;      // s; by then it is under 5% of its height
 constexpr size_t kMaxRipples = 4;
@@ -254,9 +233,12 @@ constexpr double kSwellFade = 0.3;       // s; how quickly a swell comes and goe
 constexpr double kSwellMatch = 12.0;     // px; a button that moved less than this keeps its swell
 constexpr double kRideShare = 0.9;       // of the surface's rise under an icon that the icon rises
 constexpr double kScanInterval = 0.25;   // s between looks at the buttons while animating
-constexpr UINT kAttentionPollMs = 400;   // ms between looks while idle
+constexpr UINT kScanDelayMs = 80;        // ms from a button's change of state to the look at the buttons
+constexpr UINT kSwellScanMs = 400;       // ms between looks while a swell shows, whose button may move
 constexpr int kRestAfter = 12;           // frames in which nothing changed, after which the mod stops drawing
-constexpr UINT kRestPollMs = 15;         // ms between looks at the pointer while it rests
+constexpr UINT kRestPollMs = 15;         // ms between looks at the pointer while it rests on the taskbar
+constexpr int kRestQuickLooks = 200;     // after this many, about 3 s, it looks only every kRestSlowMs
+constexpr UINT kRestSlowMs = 50;
 
 // The notch's slope as the NotchDock theme's images draw it (a quintic Bezier, 2.5 times the notch's
 // height wide). kDockInsetRatio is the theme's body margin (dockH*0.3125): the dock's flat top starts
@@ -665,6 +647,9 @@ constexpr double kBodySinkDamping = 0.85;
 constexpr double kBodySideSlack = 3.0;      // the sides may cut this far into the preview's 8 px margin
 constexpr double kBodyTopSlack = 5.0;       // and the top edge into the space above its title
 constexpr double kBodySquash = 0.10;        // a body stretched sideways by s px is s times this lower
+constexpr double kReadingSettles = 0.050;   // s after a change within which Windows' transform may read off
+constexpr double kSpillHold = 0.070;        // s for which a preview's content stays as wide as it was before a change,
+constexpr double kSpillFade = 0.045;        // and the time constant at which Windows then stretches or squeezes it
 constexpr double kHangRise = 12.0;          // px a hanging preview may still have to rise when its content shows
 constexpr double kContentWait = 0.6;        // s after which content shows whether or not the body covers it
 constexpr double kContentFadeIn = 0.045;    // s, time constants of the content's opacity
@@ -691,6 +676,7 @@ struct Card {
     double goalTop = 0.0;
     double gap = 0.0;                       // between its bottom edge and the bar, once it has arrived
     bool hangs = false;                     // it reaches out over one of the notch's slopes
+    double spill = 0.0;                     // px by which its content still reaches past right, after a wider preview; negative after a narrower one
 };
 
 struct Body {
@@ -748,7 +734,7 @@ bool AdvanceBody(Body& body, Card const& card, double seed, double dt) {
     }
 
     // Content is only shown while the body covers it, so the body may take any shape while it grows.
-    const bool covered = body.left <= card.left + kBodySideSlack && body.right >= card.right - kBodySideSlack &&
+    const bool covered = body.left <= card.left + kBodySideSlack && body.right >= card.right + card.spill - kBodySideSlack &&
                          body.top <= card.top + kBodyTopSlack &&
                          // Windows slides the content up from behind the bar. Beside the bar nothing hides its
                          // lower edge, so there it waits until it is above the body's underside.
@@ -790,7 +776,7 @@ bool AdvanceBody(Body& body, Card const& card, double seed, double dt) {
             }
         };
         hold(body.left, body.leftSpeed, card.left + kBodySideSlack, 1.0);
-        hold(body.right, body.rightSpeed, card.right - kBodySideSlack, -1.0);
+        hold(body.right, body.rightSpeed, card.right + card.spill - kBodySideSlack, -1.0);
         hold(body.top, body.topSpeed, card.top + kBodyTopSlack, 1.0);
     }
 
@@ -808,6 +794,30 @@ bool AdvanceBody(Body& body, Card const& card, double seed, double dt) {
     }
     body.settled = body.left == before.left && body.right == before.right && body.top == before.top && body.content == before.content;
     return false;
+}
+
+// Windows gives a preview its new width at once, but stretches or squeezes what it shows from the old width.
+// How far that still reaches past the new right edge, `age` s after the preview became `lost` px narrower.
+// Negative while it became wider and is not filled yet.
+double SpillAt(double lost, double age) {
+    return lost * std::exp(-std::max(0.0, age - kSpillHold) / kSpillFade);
+}
+
+// For a few frames after a change the transform can read one whole glide too far back. A glide runs straight
+// from where the preview was to its goal, so a reading outside that stretch is not where it is.
+void KeepOnPath(Card& card, double fromLeft) {
+    const double left = std::clamp(card.left, std::min(fromLeft, card.goalLeft), std::max(fromLeft, card.goalLeft));
+    card.right += left - card.left;
+    card.left = left;
+}
+
+// The preview was just given a new place and size. In this frame Windows' transform still reads the old
+// animation, tens of px off, so the card stays where it was. Returns the `lost` px for SpillAt.
+double StayPut(Card& card, Card const& last) {
+    card.left = last.left;
+    card.right = last.left + (card.goalRight - card.goalLeft);
+    card.top = last.top;
+    return last.right + last.spill - card.right;
 }
 
 // Two distances to shapes, as the distance to both melted together over `reach` px.
@@ -959,7 +969,9 @@ struct Tracking {
     double dockY = 0.0;
 };
 Tracking g_tracking;
-winrt::Windows::Foundation::IInspectable g_trayHandler{nullptr};
+// [[clang::no_destroy]]: when Explorer itself exits, destructors of globals run on another thread after the
+// taskbar's thread is gone. These three hold a XAML object and windows; unloading releases them instead.
+[[clang::no_destroy]] winrt::Windows::Foundation::IInspectable g_trayHandler{nullptr};
 
 std::atomic<bool> g_taskbarViewDllLoaded{false};
 
@@ -977,7 +989,6 @@ public:
     Overlay() = default;
     Overlay(Overlay const&) = delete;
     Overlay& operator=(Overlay const&) = delete;
-    ~Overlay() { Destroy(); }
 
     // Shows `heights`, the px of black in each column counted up from the strip's bottom edge, in a
     // strip `rows` px tall whose bottom-left corner is at left,bottom on screen. Hides the strip if
@@ -1127,8 +1138,8 @@ private:
     int rows_ = 0;
     bool shown_ = false;
 };
-Overlay g_overlay;
-Overlay g_previewOverlay;        // the liquid body of the window preview
+[[clang::no_destroy]] Overlay g_overlay;
+[[clang::no_destroy]] Overlay g_previewOverlay;        // the liquid body of the window preview
 
 // Draws, for both surfaces, what stands above the taskbar window's top edge. The curve is the one
 // Advance() gave the XAML outline, sampled once per screen column.
@@ -1168,7 +1179,7 @@ void UpdateOverlay() {
 }
 
 // Following runs once per rendered frame, the same callback the Dock Animation mod animates from.
-// A DispatcherTimer was tried first and never fired in Explorer (2026-11-12).
+// A DispatcherTimer does not fire in Explorer.
 winrt::event_token g_renderingToken{};
 bool g_following = false;
 std::chrono::steady_clock::time_point g_lastTick;
@@ -1182,6 +1193,7 @@ void ResetAnimation();
 HWND g_restWindow = nullptr;
 struct Rest {
     int frames = 0;            // in a row in which nothing changed
+    int looks = 0;             // at the pointer since the rest began
     POINT cursor{};
     RECT taskbar{};
     HWND under = nullptr;      // the window under the cursor: a full-screen app may come up there
@@ -1241,6 +1253,8 @@ void CALLBACK RestTick(HWND, UINT, UINT_PTR, DWORD) {
                           GetAncestor(WindowFromPoint(cursor), GA_ROOT) == g_rest.under;
         if (!same) {
             StartFollowing();
+        } else if (++g_rest.looks == kRestQuickLooks) {
+            SetTimer(g_restWindow, 1, kRestSlowMs, RestTick);
         }
     } catch (...) {
     }
@@ -1266,6 +1280,7 @@ void RestIfStill(bool still, POINT cursor, bool down) {
         return;
     }
     StopRestTimer();
+    g_rest.looks = 0;
     g_restWindow = CreateWindowExW(0, L"Static", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
     if (!g_restWindow || !SetTimer(g_restWindow, 1, kRestPollMs, RestTick)) {
         StopRestTimer();                             // cannot watch: keep following
@@ -1292,7 +1307,7 @@ HWND TaskbarUnderCursor() {
 
 // Records where the taskbar window is and its scale. The window's corner is used, not a pointer
 // event's position: by the time an event is handled the cursor may have moved on, which put the
-// bulge 35 px behind a fast pointer (measured 2026-11-12). False if the cursor is not on a taskbar.
+// bulge 35 px behind a fast pointer. False if the cursor is not on a taskbar.
 bool Calibrate(FrameworkElement const& element) {
     HWND window = TaskbarUnderCursor();
     RECT rect;
@@ -1392,7 +1407,7 @@ bool HasDockNotch(FrameworkElement const& body, double slope) {
 
 // The dock's notch as the theme placed it. The notch is wherever the theme put its flat body, with a
 // slope hung on each side. The row of buttons is no guide: since Windows moved the tray into that row
-// (2026-11) it is wider than the dock. X positions are along the buttons' area (inside the padding).
+// (builds from late 2026) it is wider than the dock. X positions are along the buttons' area (inside the padding).
 struct DockGeometry {
     Controls::Grid grid{nullptr};
     FrameworkElement body{nullptr};
@@ -1499,7 +1514,7 @@ FrameworkElement FindClass(DependencyObject const& parent, std::wstring_view cla
 // True while the button's app asks for attention. Two of its icon panel's state groups show it:
 // CommonStates (the plate, RequestingAttention*) only while the button flashes, and
 // RunningIndicatorStates (the dot, RequestingAttentionRunningIndicator) for as long as the app asks
-// (measured 2026-11-24: CommonStates alone lost the swell after about two breaths).
+// (with CommonStates alone the swell would end after about two breaths).
 bool AsksForAttention(FrameworkElement const& panel) {
     for (auto const& group : VisualStateManager::GetVisualStateGroups(panel)) {
         const auto name = group.Name();
@@ -1657,6 +1672,9 @@ struct Preview {
     bool taken = false;              // its background is hidden and its opacity is this mod's
     Body body;
     Card last;                       // as last read; `open` means there was one
+    double lost = 0.0;               // px by which the preview last became narrower; negative: wider
+    double lostAge = 0.0;            // s since its place or size last changed
+    double fromLeft = 0.0;           // where it was then
     std::array<double, 6> drawn{};   // what the last drawing depended on, besides the body
 };
 Preview g_preview;
@@ -1758,15 +1776,22 @@ bool ReadCard(PreviewParts const& parts, Card& card) {
     if (!sane) {
         return false;
     }
-    // In the frame in which the preview is given a new place, the transform is still the old animation's
-    // (measured: it read 44 px off for one frame). Until the next frame it is where it was.
     Card& last = g_preview.last;
     if (std::abs(card.goalLeft - last.goalLeft) + std::abs(card.goalRight - last.goalRight) + std::abs(card.goalTop - last.goalTop) > 0.5) {
-        const bool first = !last.open;
-        card.left = first ? card.goalLeft : last.left;
-        card.right = first ? card.goalRight : last.right;
-        card.top = first ? 0.0 : last.top;
+        if (last.open) {
+            g_preview.lost = StayPut(card, last);
+        } else {
+            card.left = card.goalLeft;
+            card.right = card.goalRight;
+            card.top = 0.0;
+            g_preview.lost = 0.0;
+        }
+        g_preview.lostAge = 0.0;
+        g_preview.fromLeft = card.left;
+    } else if (g_preview.lostAge < kReadingSettles) {
+        KeepOnPath(card, g_preview.fromLeft);
     }
+    card.spill = SpillAt(g_preview.lost, g_preview.lostAge);
     last = card;
     last.open = true;
     return true;
@@ -1799,6 +1824,7 @@ void DrawPreview() {
 bool TickPreview(bool notch, double dt) {
     const auto parts = FindPreviewParts();
     Card card;
+    g_preview.lostAge += dt;
     const bool shown = notch && g_settings.preview && ReadCard(parts, card);
     if (!notch || !g_settings.preview) {
         DropPreview();
@@ -1888,49 +1914,65 @@ void OnPreviewLeaving() {
     }
 }
 
-// While nothing animates, the mod looks at the buttons every kAttentionPollMs for an app that starts
-// asking for attention (or stops). The timer belongs to a hidden message-only window of the system's
-// "Static" class, so destroying that window ends the timer. Created and destroyed on the taskbar's
-// UI thread.
-HWND g_timerWindow = nullptr;
+// Looks at the buttons outside the per-frame callback. Windows says when a button's state changes (see
+// RequestScan), so this timer runs once after such a change, and keeps running only while a swell shows.
+// It belongs to a hidden message-only window of the system's "Static" class, so destroying that window
+// ends it. Created and destroyed on the taskbar's UI thread.
+HWND g_scanWindow = nullptr;
+bool g_scanPending = false;
 
-void CALLBACK AttentionTick(HWND, UINT, UINT_PTR, DWORD) {
+void CALLBACK ScanTick(HWND, UINT, UINT_PTR, DWORD) {
+    g_scanPending = false;
     try {
-        if (g_unloading || g_following) {
-            return;                                          // while following, TickDock looks every frame
-        }
-        DockGeometry dock;
-        if (!RefreshWindow() || !MeasureDock(dock)) {
+        if (g_unloading) {
             return;
         }
-        const bool notch = g_settings.dock && HasDockNotch(dock.body, dock.slope);
-        if (ScanButtons(dock, notch && g_settings.attention)) {
-            StartFollowing();
+        DockGeometry dock;
+        if (!g_following && RefreshWindow() && MeasureDock(dock)) {   // while following, TickDock looks
+            const bool notch = g_settings.dock && HasDockNotch(dock.body, dock.slope);
+            if (ScanButtons(dock, notch && g_settings.attention)) {
+                StartFollowing();
+            }
+            RideIcons();                                     // lets go of the icons if riding was just turned off
         }
-        RideIcons();                                         // lets go of the icons if riding was just turned off
     } catch (...) {
     }
+    if (g_scanWindow) {
+        if (g_following || !g_dock.swells.empty()) {
+            SetTimer(g_scanWindow, 1, kSwellScanMs, ScanTick);
+        } else {
+            KillTimer(g_scanWindow, 1);
+        }
+    }
 }
 
-void StartAttentionTimer() {
-    if (g_timerWindow || g_unloading) {
+void StopScanTimer() {
+    if (g_scanWindow) {
+        KillTimer(g_scanWindow, 1);
+        DestroyWindow(g_scanWindow);
+        g_scanWindow = nullptr;
+    }
+    g_scanPending = false;
+}
+
+HWND FindOwnTaskbar();
+
+// Has the buttons looked at in a moment, once Windows is done changing them.
+void RequestScan() {
+    if (g_unloading || g_scanPending || !g_tracking.dockGrid.get()) {
         return;
     }
-    g_timerWindow = CreateWindowExW(0, L"Static", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
-    if (g_timerWindow && !SetTimer(g_timerWindow, 1, kAttentionPollMs, AttentionTick)) {
-        DestroyWindow(g_timerWindow);
-        g_timerWindow = nullptr;
+    if (!g_scanWindow) {
+        // Only on the thread the unload's clean-up runs on (the main taskbar window's), so that clean-up
+        // can always destroy the window.
+        HWND taskbar = FindOwnTaskbar();
+        if (!taskbar || GetWindowThreadProcessId(taskbar, nullptr) != GetCurrentThreadId()) {
+            return;
+        }
+        g_scanWindow = CreateWindowExW(0, L"Static", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
     }
+    g_scanPending = g_scanWindow && SetTimer(g_scanWindow, 1, kScanDelayMs, ScanTick);
 }
-
-void StopAttentionTimer() {
-    if (g_timerWindow) {
-        KillTimer(g_timerWindow, 1);
-        DestroyWindow(g_timerWindow);
-        g_timerWindow = nullptr;
-    }
-}
-
 // The tray's frame. Its outline lives in the island's root panel, because the headroom above the
 // tray is outside the tray's own elements; the box is wherever #SystemTrayFrameGrid is in that panel.
 bool TickTray(double cursorX, double cursorY, bool reachable, double dt) {
@@ -1945,7 +1987,7 @@ bool TickTray(double cursorX, double cursorY, bool reachable, double dt) {
         }
         return false;
     }
-    // Measured 2026-11-12: the tray's frame and grid are as tall as the whole window (56 px at an
+    // The tray's frame and grid are as tall as the whole window (56 px at an
     // 8 px headroom, both at y 0), yet the notch is drawn 48 px tall against their bottom edge: the
     // mask image keeps its own height. So the tray notch is as tall as the dock's, sits on the grid's
     // bottom edge, and the strip above it is the headroom.
@@ -2213,8 +2255,6 @@ void AttachTray(FrameworkElement const& taskbarFrame) {
     Wh_Log(L"tray: no SystemTrayFrame beside the taskbar frame");
 }
 
-HWND FindOwnTaskbar();
-
 // The taskbar's own pointer events are only the wake-up call: they stop arriving once a window
 // preview opens, and no exit event follows, which left the bulge standing. From here the per-frame
 // callback follows the real cursor.
@@ -2261,10 +2301,8 @@ void OnDockPointerMoved(FrameworkElement const& frame) {
         Wh_Log(L"tray: attach failed");
     }
     StartFollowing();
-    // The idle attention timer is only started on the thread the unload's clean-up runs on (the
-    // main taskbar window's), so that clean-up can always destroy it.
-    if (HWND taskbar = FindOwnTaskbar(); taskbar && GetWindowThreadProcessId(taskbar, nullptr) == GetCurrentThreadId()) {
-        StartAttentionTimer();
+    if (!g_scanWindow) {
+        RequestScan();                                       // an app may have asked for attention before the mod was awake
     }
 }
 
@@ -2323,6 +2361,21 @@ int WINAPI FlyoutFrame_MeasureOverride_Hook(void* pThis, winrt::Windows::Foundat
     return FlyoutFrame_MeasureOverride_Original(pThis, available, desired);
 }
 
+// Windows calls this whenever something about a taskbar button changes that it shows: running, in front,
+// asking for attention.
+using TaskListButton_UpdateVisualStates_t = void(WINAPI*)(void* pThis);
+TaskListButton_UpdateVisualStates_t TaskListButton_UpdateVisualStates_Original;
+
+void WINAPI TaskListButton_UpdateVisualStates_Hook(void* pThis) {
+    TaskListButton_UpdateVisualStates_Original(pThis);
+    try {
+        if (g_settings.attention || !g_dock.swells.empty()) {
+            RequestScan();
+        }
+    } catch (...) {
+    }
+}
+
 using FlyoutFrame_Animation_t = void(WINAPI*)(void* pThis);
 FlyoutFrame_Animation_t FlyoutFrame_StartEntranceAnimation_Original;
 FlyoutFrame_Animation_t FlyoutFrame_StartExitAnimation_Original;
@@ -2374,6 +2427,13 @@ bool HookTaskbarViewDllSymbols(HMODULE module) {
             {LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::Taskbar::implementation::TaskbarFrame,struct winrt::Windows::UI::Xaml::Controls::IControlOverrides>::OnPointerMoved(void *))"},
             &TaskbarFrame_OnPointerMoved_Original,
             TaskbarFrame_OnPointerMoved_Hook,
+        },
+        // Optional: without it an app that asks for attention raises its swell only while the pointer is on the taskbar.
+        {
+            {LR"(private: void __cdecl winrt::Taskbar::implementation::TaskListButton::UpdateVisualStates(void))"},
+            &TaskListButton_UpdateVisualStates_Original,
+            TaskListButton_UpdateVisualStates_Hook,
+            true,
         },
         // Optional: without these the window preview stays as Windows draws it.
         {
@@ -2476,7 +2536,7 @@ void RemoveEverything() {
     };
     attempt([] { StopFollowing(); });
     attempt([] { StopRestTimer(); });
-    attempt([] { StopAttentionTimer(); });
+    attempt([] { StopScanTimer(); });
     attempt([] { ClearRide(); });
     attempt([] { g_overlay.Destroy(); });
     attempt([] { DropPreview(); });
@@ -2501,15 +2561,15 @@ void RemoveEverything() {
 // Reads the settings, keeping each inside the range its description gives. A colour that is not six
 // hex digits leaves black.
 void LoadSettings() {
-    g_settings.dock = Wh_GetIntSetting(L"dock") != 0;
-    g_settings.tray = Wh_GetIntSetting(L"tray") != 0;
+    g_settings.dock = Wh_GetIntSetting(L"dock.enabled") != 0;
+    g_settings.dockWidth = std::clamp(Wh_GetIntSetting(L"dock.width"), 60, 400);
+    g_settings.tray = Wh_GetIntSetting(L"tray.enabled") != 0;
+    g_settings.trayWidth = std::clamp(Wh_GetIntSetting(L"tray.width"), 40, 300);
     g_settings.liftRoom = std::clamp(Wh_GetIntSetting(L"height"), 2, 24);
-    g_settings.dockWidth = std::clamp(Wh_GetIntSetting(L"dockWidth"), 60, 400);
-    g_settings.trayWidth = std::clamp(Wh_GetIntSetting(L"trayWidth"), 40, 300);
-    g_settings.motion = Wh_GetIntSetting(L"motion") != 0;
-    g_settings.attention = Wh_GetIntSetting(L"attention") != 0;
-    g_settings.ride = Wh_GetIntSetting(L"ride") != 0;
-    g_settings.preview = Wh_GetIntSetting(L"preview") != 0;
+    g_settings.preview = Wh_GetIntSetting(L"effects.preview") != 0;
+    g_settings.motion = Wh_GetIntSetting(L"effects.motion") != 0;
+    g_settings.ride = Wh_GetIntSetting(L"effects.ride") != 0;
+    g_settings.attention = Wh_GetIntSetting(L"effects.attention") != 0;
 
     uint32_t colour = 0xFF000000u;
     PCWSTR text = Wh_GetStringSetting(L"color");
@@ -2529,12 +2589,27 @@ void LoadSettings() {
 // The taskbar window of this Explorer process, or null. Another explorer.exe (separate-process folder
 // windows) must not be asked to run anything of this mod.
 HWND FindOwnTaskbar() {
-    HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    HWND taskbar = nullptr;
+    EnumWindows(
+        [](HWND window, LPARAM data) -> BOOL {
+            DWORD process = 0;
+            wchar_t className[32] = {};
+            if (GetWindowThreadProcessId(window, &process) && process == GetCurrentProcessId() &&
+                GetClassNameW(window, className, ARRAYSIZE(className)) && wcscmp(className, L"Shell_TrayWnd") == 0) {
+                *reinterpret_cast<HWND*>(data) = window;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&taskbar));
+    return taskbar;
+}
+
+// True in an explorer.exe that only shows folder windows: another process is the shell and has the taskbar.
+bool ShellIsElsewhere() {
     DWORD process = 0;
-    if (taskbar) {
-        GetWindowThreadProcessId(taskbar, &process);
-    }
-    return process == GetCurrentProcessId() ? taskbar : nullptr;
+    HWND shell = GetShellWindow();
+    return shell && GetWindowThreadProcessId(shell, &process) && process != GetCurrentProcessId();
 }
 
 void RemoveEverythingOnTaskbarThread() {
@@ -2566,6 +2641,9 @@ void Wh_ModSettingsChanged() {
 }
 
 BOOL Wh_ModInit() {
+    if (ShellIsElsewhere()) {
+        return FALSE;
+    }
     LoadSettings();
     if (GetTaskbarViewModuleHandle()) {
         if (!HookTaskbarViewIfLoaded()) {
